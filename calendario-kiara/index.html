@@ -152,6 +152,12 @@ background:radial-gradient(900px 500px at 20% 0,#ffe3ec 0,transparent 60%),radia
 .bd .n,.ny .n{display:flex;flex-direction:column;align-items:center;gap:6px;margin-top:18%}
 .bdl{font:700 clamp(20px,3.4vw,28px)/1 Caveat,cursive;color:var(--rose)}
 .ny .bdl{color:#8a6bc9}
+/* botón de música */
+.mus{position:fixed;right:16px;bottom:16px;z-index:6;width:52px;height:52px;border-radius:50%;border:0;cursor:pointer;color:#fff;
+background:radial-gradient(circle at 35% 30%,#f48aa8,var(--rose));box-shadow:0 10px 22px -8px rgba(224,86,127,.7);display:grid;place-items:center}
+.mus svg{width:24px;height:24px}.mus .off{display:none}.mus.muted .on{display:none}.mus.muted .off{display:block}
+.mus:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+@media (prefers-reduced-motion:no-preference){.mus:not(.muted).playing{animation:beat 2.4s ease-in-out infinite}}
 @media(max-width:600px){.grid{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(18,clamp(84px,27vw,120px))}.d{grid-area:var(--gm)}.lock{width:12px;height:12px;right:6px;bottom:6px}}
 </style>
 </head>
@@ -202,6 +208,7 @@ background:radial-gradient(900px 500px at 20% 0,#ffe3ec 0,transparent 60%),radia
  </div>
  <p class="note">Hecho con todo mi amor para Kiara. Vuelve mañana por la siguiente puertita.</p>
 </main>
+<button class="mus muted" id="mus" aria-label="Música: activar" hidden><svg class="on" viewBox="0 0 24 24" fill="currentColor"><path d="M9 18.5a3 3 0 11-2-2.83V5l12-2.5v12a3 3 0 11-2-2.83V7.1L9 8.8z"/></svg><svg class="off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 18V6l10-2v10M3 3l18 18"/><circle cx="6.5" cy="18" r="2.5"/></svg></button>
 <div class="toast" id="toast" role="status"></div>
 <dialog id="dlg" aria-labelledby="dt">
  <div class="letter">
@@ -316,10 +323,34 @@ dlg.addEventListener("click",e=>{if(e.target===dlg)dlg.close()});
 document.getElementById("prev").onclick=()=>show(pv(cur));
 document.getElementById("next").onclick=()=>{const n=nx(cur),f=!opened.has(n);if(f){opened.add(n);save();grid.querySelector(`[data-n="${n}"]`).classList.add("open");stats()}show(n,f)};
 document.addEventListener("keydown",e=>{if(!dlg.open)return;if(e.key==="ArrowRight"&&!document.getElementById("next").disabled)document.getElementById("next").click();if(e.key==="ArrowLeft"&&!document.getElementById("prev").disabled)show(pv(cur))});
+// música: "Noche de paz" (Franz Gruber, 1818, dominio público) sintetizada como cajita musical
+const MEL=[["G4",3],["A4",1],["G4",2],["E4",6],["G4",3],["A4",1],["G4",2],["E4",6],["D5",4],["D5",2],["B4",6],["C5",4],["C5",2],["G4",6],
+["A4",4],["A4",2],["C5",3],["B4",1],["A4",2],["G4",3],["A4",1],["G4",2],["E4",6],["A4",4],["A4",2],["C5",3],["B4",1],["A4",2],["G4",3],["A4",1],["G4",2],["E4",6],
+["D5",4],["D5",2],["F5",3],["D5",1],["B4",2],["C5",6],["E5",6],["C5",3],["G4",1],["E4",2],["G4",3],["F4",1],["D4",2],["C4",12]];
+const CH="C C C C G G C C F F C C F F C C G7 G7 C C C G7 C C".split(" "),CN={C:["C3","G3","E4"],G:["G2","D3","B3"],G7:["G2","F3","B3"],F:["F2","C3","A3"]};
+const hz=s=>{const i="C D EF G A B".indexOf(s[0]);return 440*2**((i+12*(+s.at(-1)+1)-69)/12)};
+const EIGHTH=.32,LOOP=144*EIGHTH;
+let ac,master,nextLoop=0,timer;
+const note=(f,t,dur,vol,bright)=>{const o=ac.createOscillator(),o2=ac.createOscillator(),g=ac.createGain();o.type="sine";o2.type="triangle";o.frequency.value=f;o2.frequency.value=f*(bright?2:1);
+ const g2=ac.createGain();g2.gain.value=bright?.18:.35;o2.connect(g2).connect(g);o.connect(g);g.connect(master);
+ g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+.02);g.gain.exponentialRampToValueAtTime(.0008,t+dur+1.2);
+ o.start(t);o2.start(t);o.stop(t+dur+1.3);o2.stop(t+dur+1.3)};
+const loopAt=t0=>{let t=t0;for(const [n,d] of MEL){note(hz(n),t,d*EIGHTH,.22,true);t+=d*EIGHTH}
+ CH.forEach((c,b)=>CN[c].forEach((n,j)=>[0,3].forEach(k=>note(hz(n),t0+(b*6+k+j)*EIGHTH,1.4,j?.05:.08,false))))};
+const startMusic=()=>{try{
+ if(!ac){ac=new (window.AudioContext||window.webkitAudioContext)();master=ac.createGain();master.gain.value=0;
+  const dl=ac.createDelay();dl.delayTime.value=.33;const fb=ac.createGain();fb.gain.value=.28;const lp=ac.createBiquadFilter();lp.frequency.value=2200;
+  master.connect(ac.destination);master.connect(dl);dl.connect(lp).connect(fb).connect(dl);lp.connect(ac.destination);
+  nextLoop=ac.currentTime+.2;timer=setInterval(()=>{if(ac.currentTime>nextLoop-2){loopAt(nextLoop);nextLoop+=LOOP+EIGHTH*6}},500)}
+ ac.resume();master.gain.cancelScheduledValues(ac.currentTime);master.gain.setTargetAtTime(.5,ac.currentTime,1.2);
+ mus.classList.remove("muted");mus.classList.add("playing");mus.setAttribute("aria-label","Música: pausar")}catch(e){mus.hidden=true}};
+const stopMusic=()=>{if(ac){master.gain.setTargetAtTime(0,ac.currentTime,.3)}mus.classList.add("muted");mus.setAttribute("aria-label","Música: activar")};
+const mus=document.getElementById("mus");
+mus.onclick=()=>mus.classList.contains("muted")?startMusic():stopMusic();
 // intro
 const intro=document.getElementById("intro"),envl=document.getElementById("envl");
-const enter=()=>{intro.classList.add("gone");setTimeout(()=>intro.hidden=true,800)};
-document.getElementById("accept").onclick=()=>{if(matchMedia("(prefers-reduced-motion: reduce)").matches)return enter();envl.classList.add("open");setTimeout(enter,1900)};
+const enter=()=>{mus.hidden=false;intro.classList.add("gone");setTimeout(()=>intro.hidden=true,800)};
+document.getElementById("accept").onclick=()=>{startMusic();if(matchMedia("(prefers-reduced-motion: reduce)").matches)return enter();envl.classList.add("open");setTimeout(enter,1900)};
 document.getElementById("skip").onclick=enter;
 // nieve suave
 const c=document.getElementById("snow"),x=c.getContext("2d");let F=[];
